@@ -10,7 +10,7 @@ Floats is a single [AutoHotkey v2](https://www.autohotkey.com) script, `Floats.a
 - **One hub for all of them.** The buttons hide behind a single Floats button. When you point at it, they fan out in a circle around it and slide back in when you move away.
 - **The app you're using stays out.** Its button sits straight above or below the hub, so one click minimises it.
 - **Drag and drop.** Drop a file, folder or shortcut on any button to add it. Drag a button to the bin to remove it, or onto another button in the fan to swap their places.
-- **Your look, per button.** Each button has its own icon, colour and size. Square logos are cropped into a circle automatically, or you can choose to crop or not for each button.
+- **Your look, per button.** Each button has its own icon, colour and size. Set one default size for all buttons and a size for the hub in the manager; a button with its own size keeps it. Square logos are cropped into a circle automatically, or you can choose to crop or not for each button.
 - **Names that keep up.** A button named after its app or web app picks up the new name when the app is renamed, within about 10 minutes. A name you typed yourself stays.
 - **Shortcut keys.** Give a button a key combination, such as Ctrl+Alt+D, that works like clicking it.
 - **Above full-screen windows.** Floats runs with UI Access, so a full-screen viewer can't cover the buttons. Shortcut keys still work when an administrator program is in front.

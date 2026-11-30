@@ -87,6 +87,8 @@ RAISED := 0           ; app window held above full-screen programs while it is i
 MGR := 0              ; the manager window, while open
 EDITOR := 0           ; the add/edit window, while open
 GROUP_ON := 1         ; buttons hide behind one hub button
+DEF_SIZE := 56        ; size of the buttons that use the default size (their Size is "")
+HUB_SIZE := 56        ; size of the hub
 HUB := {X: "", Y: "", F: 0, Reach: 0}   ; the hub's spot, the hub itself while there is one, how far its fan reaches
 GROUPED := []         ; buttons in the group
 EXPANDED := false     ; group popped out?
@@ -136,17 +138,20 @@ return
 ; =====================================================================================================
 NewFloat() {
     return {Name: "", AppName: "", Opens: "", Arguments: "", Window: "", AutoWindow: "", Icon: "", IconFill: 0
-          , Color: "FFFFFF", Size: 56, Hotkey: "", ClickHides: 1, AppWindow: 1, Show: 1, Separate: 0, X: "", Y: ""
+          , Color: "FFFFFF", Size: "", Hotkey: "", ClickHides: 1, AppWindow: 1, Show: 1, Separate: 0, X: "", Y: ""
           , Gui: 0, R: 0, Learned: 0, Busy: false, Mode: "", Vis: false, CX: "", CY: "", A: 255
           , TX: "", TY: "", TA: 255}           ; CX/CY/A: where it is now (and how visible), TX/TY/TA: where it is going
 }
 
 LoadConfig() {
-    global FLOATS := [], GROUP_ON
+    global FLOATS := [], GROUP_ON, DEF_SIZE, HUB_SIZE
     try secs := IniRead(INI)
     catch
         return
     GROUP_ON := IniRead(INI, "App", "Group", 1) ? 1 : 0
+    DEF_SIZE := FitSize(IniRead(INI, "App", "ButtonSize", ""), 56)
+    HUB_SIZE := FitSize(IniRead(INI, "App", "HubSize", ""), 56)
+    oldFile := IniRead(INI, "App", "Version", 1) < 2   ; before default sizes, every button stored 56 itself
     for k in ["X", "Y"]
         HUB.%k% := IsInteger(v := IniRead(INI, "App", "Hub" k, "")) ? Integer(v) : ""
     for sec in StrSplit(secs, "`n", "`r") {
@@ -158,11 +163,11 @@ LoadConfig() {
             if (v != Chr(1))
                 f.%k% := v
         }
-        for k in ["IconFill", "Size", "ClickHides", "AppWindow", "Show", "Separate"]
+        for k in ["IconFill", "ClickHides", "AppWindow", "Show", "Separate"]
             f.%k% := IsInteger(f.%k%) ? Integer(f.%k%) : def.%k%
         for k in ["X", "Y"]
             f.%k% := IsInteger(f.%k%) ? Integer(f.%k%) : ""
-        f.Size := Min(160, Max(24, f.Size))
+        f.Size := (oldFile && f.Size = 56) ? "" : FitSize(f.Size, "")   ; "" = the default size
         f.IconFill := (f.IconFill >= 0 && f.IconFill <= 2) ? f.IconFill : 0
         f.Color := (f.Color = "none") ? "none" : StrUpper(f.Color)
         FLOATS.Push(f)
@@ -170,8 +175,8 @@ LoadConfig() {
 }
 
 SaveConfig() {
-    txt := "; Floats settings. Easiest to change with the Floats manager (run Floats.ahk).`r`n[App]`r`nVersion=1`r`n"
-        . "Group=" GROUP_ON "`r`nHubX=" HUB.X "`r`nHubY=" HUB.Y "`r`n"
+    txt := "; Floats settings. Easiest to change with the Floats manager (run Floats.ahk).`r`n[App]`r`nVersion=2`r`n"
+        . "Group=" GROUP_ON "`r`nButtonSize=" DEF_SIZE "`r`nHubSize=" HUB_SIZE "`r`nHubX=" HUB.X "`r`nHubY=" HUB.Y "`r`n"
     for i, f in FLOATS {
         txt .= "`r`n[Float" i "]`r`n"
         for k in FIELDS {
@@ -205,7 +210,7 @@ BuildButtons(*) {
         f.Mode := "", f.Vis := false
         if !f.Show
             continue
-        f.R := RenderButton(f, Round(f.Size * DPI), true)
+        f.R := RenderButton(f, Round(SizeOf(f) * DPI), true)
         if (GROUP_ON && !f.Separate)
             GROUPED.Push(f), f.Mode := "group"
         else
@@ -216,7 +221,7 @@ BuildButtons(*) {
         atHub := GROUPED.Pop(), atHub.Mode := "hub-solo"
     } else if (GROUPED.Length > 1) {
         atHub := NewFloat(), atHub.Name := "Floats", atHub.Icon := "*floats", atHub.IconFill := 2, atHub.Mode := "hub"
-        atHub.R := RenderButton(atHub, Round(56 * DPI), true)
+        atHub.R := RenderButton(atHub, Round(HUB_SIZE * DPI), true)
     }
     HUB.F := (atHub && atHub.Mode = "hub") ? atHub : 0
     if atHub {
@@ -511,6 +516,17 @@ RuleMatches(rule, h) {
         }
     }
     return false
+}
+
+ApplySizes() {                                  ; the manager's button and hub sizes, once typing pauses
+    global DEF_SIZE, HUB_SIZE
+    if !MGR
+        return
+    d := FitSize(MGR.def.Value, DEF_SIZE), h := FitSize(MGR.hub.Value, HUB_SIZE)
+    if (d = DEF_SIZE && h = HUB_SIZE)
+        return
+    DEF_SIZE := d, HUB_SIZE := h
+    SaveConfig(), BuildButtons(), RefreshManager()
 }
 
 SetGrouping(on) {
@@ -1285,6 +1301,9 @@ FollowApp(f, name) {
     f.Name := name
 }
 
+SizeOf(f) => f.Size = "" ? DEF_SIZE : f.Size        ; a button's size in pixels (before display scaling)
+FitSize(v, fallback) => IsInteger(v) ? Min(160, Max(24, Integer(v))) : fallback
+
 HotkeyText(hk) {                                ; "^!d" -> "Ctrl+Alt+D"
     if (hk = "")
         return ""
@@ -1329,6 +1348,17 @@ ShowManager(*) {
     g.Add("Text", "xm+20 y+2 w450", "They pop out when you point at it. The button of the app you are using stays out, "
         . "so one click minimises it. To keep a button always visible, edit it and tick ‘Keep on its own’.")
     g.SetFont("s10 cDefault")
+    g.Add("Text", "xm y+14", "Button size")
+    eDef := g.Add("Edit", "x+8 yp-3 w56 Number", DEF_SIZE)
+    g.Add("UpDown", "Range24-160", DEF_SIZE)
+    g.Add("Text", "x+6 yp+3", "px")
+    g.Add("Text", "x+28", "Hub size")
+    eHub := g.Add("Edit", "x+8 yp-3 w56 Number", HUB_SIZE)
+    g.Add("UpDown", "Range24-160", HUB_SIZE)
+    g.Add("Text", "x+6 yp+3", "px")
+    g.SetFont("s9 c6B7280")
+    g.Add("Text", "xm y+4 w560", "Buttons set to ‘Use the default size’ follow the button size. Buttons with their own size keep it.")
+    g.SetFont("s10 cDefault")
     cb := g.Add("Checkbox", "xm y+12", "Start Floats when Windows starts")
     cb.Value := FileExist(STARTUP_LNK) != ""
     bClose := g.Add("Button", "xm+490 yp-5 w90 Default", "Close")
@@ -1342,10 +1372,12 @@ ShowManager(*) {
     bDown.OnEvent("Click", (*) => MgrMove(1))
     cb.OnEvent("Click", (c, *) => SetStartup(c.Value))
     cg.OnEvent("Click", (c, *) => SetGrouping(c.Value))
+    eDef.OnEvent("Change", (*) => SetTimer(ApplySizes, -400))
+    eHub.OnEvent("Change", (*) => SetTimer(ApplySizes, -400))
     bClose.OnEvent("Click", MgrClose)
     g.OnEvent("Close", MgrClose)
     g.OnEvent("Escape", MgrClose)
-    MGR := {gui: g, lv: lv, startup: cb, group: cg, filling: false}
+    MGR := {gui: g, lv: lv, startup: cb, group: cg, def: eDef, hub: eHub, filling: false}
     RefreshManager(FLOATS.Length ? 1 : 0)
     g.Show()
     try WinActivate(g.Hwnd)
@@ -1482,9 +1514,11 @@ EditFloat(orig := 0, *) {
     }
     bMore := g.Add("Button", "x+8 yp-1 w64 h25", "More…")
     AddLabel("Size", "xm y+16")
-    eSize := g.Add("Edit", "x+10 yp-3 w60 Number", f.Size)
-    g.Add("UpDown", "Range24-160", f.Size)
+    eSize := g.Add("Edit", "x+10 yp-3 w60 Number", SizeOf(f))
+    g.Add("UpDown", "Range24-160", SizeOf(f))
     g.Add("Text", "x+6 yp+3", "px")
+    cDefSize := g.Add("Checkbox", "x+16 yp" (f.Size = "" ? " Checked" : ""), "Use the default size (" DEF_SIZE " px)")
+    eSize.Enabled := (f.Size != "")
     AddLabel("Shortcut", "xm y+16")
     hk := g.Add("Hotkey", "x+10 yp-3 w170 Limit1", f.Hotkey)
     bHkClear := g.Add("Button", "x+8 yp-1 w64", "Clear")
@@ -1507,6 +1541,7 @@ EditFloat(orig := 0, *) {
     for c in [eOpens, eName, eIcon, eSize]
         c.OnEvent("Change", UpdatePreview)
     dShape.OnEvent("Change", UpdatePreview)
+    cDefSize.OnEvent("Click", (c, *) => (eSize.Enabled := !c.Value, c.Value ? (eSize.Value := DEF_SIZE) : 0, UpdatePreview()))
     bApps.OnEvent("Click", DoApps)
     bFile.OnEvent("Click", DoFile)
     bFolder.OnEvent("Click", DoFolder)
@@ -1589,7 +1624,7 @@ EditFloat(orig := 0, *) {
         if !DllCall("IsWindow", "Ptr", gh)
             return
         t := Collect()
-        r := RenderButton(t, Round(t.Size * DPI), true)
+        r := RenderButton(t, Round(SizeOf(t) * DPI), true)
         hbm := OnBackground(r, Round(124 * DPI), 0xFFFFFF)
         FreeRender(r)
         old := SendMessage(0x172, 0, hbm, pv)   ; STM_SETIMAGE
@@ -1605,7 +1640,7 @@ EditFloat(orig := 0, *) {
         t.Name := Trim(eName.Value), t.Opens := Trim(eOpens.Value), t.Arguments := Trim(eArgs.Value)
         t.Window := Trim(eWin.Value), t.ClickHides := cHide.Value, t.AppWindow := cApp.Value, t.Separate := cSep.Value
         t.Icon := Trim(eIcon.Value, " `t`""), t.IconFill := dShape.Value - 1, t.Color := state.color
-        t.Size := IsInteger(eSize.Value) ? Min(160, Max(24, Integer(eSize.Value))) : 56
+        t.Size := cDefSize.Value ? "" : FitSize(eSize.Value, DEF_SIZE)
         t.Hotkey := hk.Value
         return t
     }
